@@ -65,7 +65,27 @@ Errores menores:
 
 ## 4. Aplicación de las soluciones
 
-_Se completa en cada commit del refactor._
+### 4.1 Configuración centralizada (commit 2)
+
+**Problemas atendidos:** B5, A1, A5.
+
+Se creó `config.py`, que concentra la ruta de la base de datos, las credenciales y
+el token. Cada valor se puede sobrescribir con una variable de entorno
+(`DATABASE_PATH`, `AUTH_USERNAME`, `AUTH_PASSWORD`, `AUTH_TOKEN`).
+
+- `endpoints/auth.py` valida las credenciales y entrega el token desde `config`.
+- Los tres recursos validan contra `config.AUTH_TOKEN` y abren `config.DATABASE_PATH`.
+
+**Efectos:**
+- A1 corregido: `/auth` entrega el mismo token que validan los endpoints.
+- A5 corregido: `FavoritesResource` ya no apunta a `favorites.json` (inexistente),
+  sino a `db.json`, que contiene la colección `favorites`.
+- La ruta de la base de datos es absoluta, por lo que la app funciona sin importar
+  desde qué carpeta se ejecute.
+
+**Verificación:** el token entregado por `/auth` es aceptado por `/products` y
+`/categories` (200), un login inválido responde 401 y `POST /favorites` persiste
+el favorito.
 
 ## 5. Supuestos y decisiones de diseño
 
@@ -74,6 +94,10 @@ _Se completa en cada commit del refactor._
 - `db_bck.json` se conserva como respaldo de los datos originales.
 - Los ids duplicados que ya trae `db.json` no se corrigen, porque son datos de
   entrada del proyecto. El refactor evita que se generen nuevos duplicados.
+- El token se fija en `abcd1234`, el valor que validaban los endpoints, para que los
+  clientes que ya usaban ese header sigan funcionando.
+- La configuración usa variables de entorno con valores por defecto, para no
+  exigir pasos adicionales al ejecutar el proyecto.
 
 ## 6. Diagramas y evidencias
 

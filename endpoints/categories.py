@@ -1,15 +1,16 @@
+import config
 from flask import Flask, request
 from flask_restful import Resource, Api, reqparse
 import json
 from utils.database_connection import DatabaseConnection
 
 def is_valid_token(token):
-    return token == 'abcd1234'
+    return token == config.AUTH_TOKEN
 
 class CategoriesResource(Resource):
     def __init__(self):
 
-        self.db = DatabaseConnection('db.json')
+        self.db = DatabaseConnection(config.DATABASE_PATH)
         self.db.connect()
 
         self.categories_data = self.db.get_categories()

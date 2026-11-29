@@ -1,15 +1,16 @@
+import config
 from flask_restful import Resource, reqparse
 import json
 from flask import request
 from utils.database_connection import DatabaseConnection
 
 def is_valid_token(token):
-    return token == 'abcd1234'
+    return token == config.AUTH_TOKEN
 
 
 class FavoritesResource(Resource):
     def __init__(self):
-        self.db = DatabaseConnection('favorites.json')
+        self.db = DatabaseConnection(config.DATABASE_PATH)
         self.db.connect()
 
         self.favorites = self.db.get_favorites()
