@@ -158,6 +158,38 @@ responde 400 y un `DELETE` de una inexistente, 404. El ciclo de favoritos
 (`POST`, `GET`, `DELETE`, `GET`) funciona. Con 20 `POST` concurrentes se
 generaron 20 ids distintos (25 a 44).
 
+### 4.4 Strategy y Decorator para la autenticación (commit 5)
+
+**Patrones:** Strategy (comportamiento) y Decorator (estructural).
+**Problemas atendidos:** A1, A2, B1 y el error menor de `/auth` sin cuerpo JSON.
+
+Se creó el paquete `auth/`:
+
+- `auth/strategies.py`: la interfaz `AuthStrategy` (`issue_token`, `is_valid`) y
+  la implementación `StaticTokenAuthStrategy`, que toma las credenciales y el token
+  de `config`. Los recursos dependen de la interfaz, así que el mecanismo se puede
+  cambiar (por ejemplo, a JWT) sin tocar los endpoints.
+- `auth/decorators.py`: el decorador `@token_required` lee el header
+  `Authorization`, lo valida con la estrategia del recurso y solo entonces ejecuta
+  el método.
+
+Se eliminaron las 3 copias de `is_valid_token` y los 8 bloques de validación
+repetidos. `@token_required` se aplica a los 8 métodos protegidos.
+
+**Efectos:**
+- B1: la regla de autenticación existe en un solo lugar.
+- A2 corregido: `POST /products` sin token responde 401.
+- A1 resuelto de raíz: el token se emite y se valida con la misma estrategia.
+- `/auth` sin cuerpo JSON responde 401 en lugar de 415.
+- El mensaje de error del token quedó unificado (`Unauthorized access token not found`).
+- Seguridad: las comparaciones usan `hmac.compare_digest`, en tiempo constante,
+  para evitar ataques de temporización.
+
+**Verificación:** los 8 métodos protegidos responden 401 sin token, 401 con un
+token inválido y su código normal (200 o 201) con el token válido. `/auth`
+responde 200 con credenciales correctas y 401 con credenciales incorrectas, sin
+cuerpo o con tipos inválidos.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -180,6 +212,10 @@ generaron 20 ids distintos (25 a 44).
   referencian la categoría por nombre, esto no rompe ninguna relación.
 - `DELETE /favorites` responde 200 aunque el favorito no exista, conservando el
   comportamiento original.
+- Mientras no exista la `create_app` (Factory), cada recurso obtiene su estrategia
+  con `default_auth_strategy()`. En el commit 7 pasa a inyectarse.
+- El header `Authorization` conserva el formato original (el token sin el prefijo
+  `Bearer`), para no romper a los clientes existentes.
 
 ## 6. Diagramas y evidencias
 

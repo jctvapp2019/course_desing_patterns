@@ -4,25 +4,19 @@ import json
 from flask import request
 from data.json_database import JsonDatabase
 from repositories.product_repository import ProductRepository
-
-def is_valid_token(token):
-    return token == config.AUTH_TOKEN
+from auth.decorators import token_required
+from auth.strategies import default_auth_strategy
 
 class ProductsResource(Resource):
     def __init__(self):
         self.products = ProductRepository(JsonDatabase(config.DATABASE_PATH))
         self.parser = reqparse.RequestParser()
-        
+        self.auth_strategy = default_auth_strategy()
+
+    @token_required
     def get(self, product_id=None):
         args = self.parser.parse_args()
-        token = request.headers.get('Authorization')
         category_filter = request.args.get('category')
-      
-        if not token:
-            return { 'message': 'Unauthorized acces token not found'}, 401
-
-        if not is_valid_token(token):
-           return { 'message': 'Unauthorized invalid token'}, 401
 
         if category_filter:
             return self.products.find_by_category(category_filter)
@@ -36,8 +30,8 @@ class ProductsResource(Resource):
               
         return self.products.find_all()
 
+    @token_required
     def post(self):
-        token = request.headers.get('Authorization')
         parser = reqparse.RequestParser()
         parser.add_argument('name', type=str, required=True, help='Name of the product')
         parser.add_argument('category', type=str, required=True, help='Category of the product')

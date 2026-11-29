@@ -4,38 +4,23 @@ import json
 from flask import request
 from data.json_database import JsonDatabase
 from repositories.favorite_repository import FavoriteRepository
-
-def is_valid_token(token):
-    return token == config.AUTH_TOKEN
-
+from auth.decorators import token_required
+from auth.strategies import default_auth_strategy
 
 class FavoritesResource(Resource):
     def __init__(self):
         self.favorites = FavoriteRepository(JsonDatabase(config.DATABASE_PATH))
+        self.auth_strategy = default_auth_strategy()
 
+    @token_required
     def get(self):
-        token = request.headers.get('Authorization')
-        
-        if not token:
-            return {'message': 'Unauthorized access token not found'}, 401
-
-        if not is_valid_token(token):
-            return {'message': 'Unauthorized invalid token'}, 401
-
         return self.favorites.find_all(), 200
 
+    @token_required
     def post(self):
-        token = request.headers.get('Authorization')
         parser = reqparse.RequestParser()
         parser.add_argument('user_id', type=int, required=True, help='User ID')
         parser.add_argument('product_id', type=int, required=True, help='Product ID')
-        if not token:
-            return { 'message': 'Unauthorized acces token not found'}, 401
-
-        if not is_valid_token(token):
-           return { 'message': 'Unauthorized invalid token'}, 401
-
-
         args = parser.parse_args()
         new_favorite = {
             'user_id': args['user_id'],
@@ -45,14 +30,8 @@ class FavoritesResource(Resource):
         self.favorites.add(new_favorite)
         return {'message': 'Product added to favorites', 'favorite': new_favorite}, 201
 
+    @token_required
     def delete(self):
-        token = request.headers.get('Authorization')
-        if not token:
-            return { 'message': 'Unauthorized acces token not found'}, 401
-
-        if not is_valid_token(token):
-           return { 'message': 'Unauthorized invalid token'}, 401
-
         parser = reqparse.RequestParser()
         parser.add_argument('user_id', type=int, required=True, help='User ID')
         parser.add_argument('product_id', type=int, required=True, help='Product ID')
