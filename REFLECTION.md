@@ -190,6 +190,49 @@ token inválido y su código normal (200 o 201) con el token válido. `/auth`
 responde 200 con credenciales correctas y 401 con credenciales incorrectas, sin
 cuerpo o con tipos inválidos.
 
+### 4.5 Capa de servicios / Facade (commit 6)
+
+**Patrón:** Facade (estructural). **Problemas atendidos:** B4, B9, parte de B7 y B8.
+
+Se creó el paquete `services/`. Cada servicio ofrece a los endpoints una interfaz
+simple que oculta los repositorios y las reglas de negocio:
+
+| Servicio | Reglas de negocio |
+|---|---|
+| `ProductService` | Nombre obligatorio. **R1:** precio mayor o igual a 0. **B9:** la categoría debe existir, y se guarda con su nombre exacto (`Men` se guarda como `men`) |
+| `CategoryService` | Nombre obligatorio, sin duplicados (sin distinguir mayúsculas), 404 si no existe |
+| `FavoriteService` | **R2:** el producto debe existir. **R3:** no se repite el mismo favorito para un usuario |
+
+Los servicios lanzan excepciones de dominio (`services/exceptions.py`:
+`ValidationError`, `NotFoundError`, `ConflictError`) que no conocen HTTP. El
+decorador `handle_service_errors` (`endpoints/errors.py`) las traduce a códigos
+HTTP y se aplica a todos los métodos mediante `method_decorators` de Flask-RESTful.
+
+Así quedan las capas:
+
+| Capa | Responsabilidad |
+|---|---|
+| `endpoints/` | HTTP: leer la petición, llamar al servicio y devolver la respuesta |
+| `services/` | Reglas de negocio |
+| `repositories/` | Persistencia de cada entidad |
+| `data/` | Acceso al archivo JSON |
+
+**Efectos:**
+- B4: cada capa tiene una sola responsabilidad.
+- B9 corregido: un producto con una categoría inexistente responde 400.
+- B7: desaparecen el `print("*****")`, el `parse_args()` antes de definir los
+  argumentos y el `parse_args()` sin uso de `products.get`.
+- B8: si llegan a la vez `product_id` y `?category=`, prevalece el `product_id`.
+
+**Verificación:** se repitió la matriz de autenticación (401 en los 8 métodos).
+Se probó cada regla:
+
+- Categoría inexistente, nombre vacío y precio negativo responden 400.
+- Una categoría duplicada (`BABIES` cuando existe `babies`) responde 400.
+- Un `DELETE` repetido responde 404.
+- Un favorito duplicado responde 400 y un favorito de un producto inexistente, 404.
+- `GET /products/999` y `GET /categories/99` responden 404.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -216,6 +259,15 @@ cuerpo o con tipos inválidos.
   con `default_auth_strategy()`. En el commit 7 pasa a inyectarse.
 - El header `Authorization` conserva el formato original (el token sin el prefijo
   `Bearer`), para no romper a los clientes existentes.
+- Se agregaron tres reglas de integridad que el original no tenía: R1 (precio no
+  negativo), R2 (el favorito debe ser un producto existente) y R3 (sin favoritos
+  duplicados).
+- Los duplicados responden 400, como en el original, aunque 409 (Conflict) sería
+  más preciso. La correspondencia está centralizada en `STATUS_CODES`, así que
+  cambiarla es una línea.
+- Las validaciones de "verificar y luego insertar" del servicio no son atómicas
+  entre sí. Para el alcance del ejercicio (un archivo JSON y un único proceso) se
+  consideró aceptable.
 
 ## 6. Diagramas y evidencias
 
