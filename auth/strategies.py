@@ -7,8 +7,6 @@ modificar los endpoints.
 import hmac
 from abc import ABC, abstractmethod
 
-import config
-
 
 class AuthStrategy(ABC):
     @abstractmethod
@@ -21,7 +19,7 @@ class AuthStrategy(ABC):
 
 
 class StaticTokenAuthStrategy(AuthStrategy):
-    """Credenciales y token fijos, tomados de la configuración."""
+    """Credenciales y token fijos, recibidos por constructor."""
 
     def __init__(self, username, password, token):
         self._username = username
@@ -35,11 +33,6 @@ class StaticTokenAuthStrategy(AuthStrategy):
 
     def is_valid(self, token):
         return _safe_equals(token, self._token)
-
-
-def default_auth_strategy():
-    """Estrategia por defecto. En el commit 7 pasará a inyectarse desde create_app."""
-    return StaticTokenAuthStrategy(config.AUTH_USERNAME, config.AUTH_PASSWORD, config.AUTH_TOKEN)
 
 
 def _safe_equals(received, expected):

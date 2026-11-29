@@ -233,6 +233,38 @@ Se probó cada regla:
 - Un favorito duplicado responde 400 y un favorito de un producto inexistente, 404.
 - `GET /products/999` y `GET /categories/99` responden 404.
 
+### 4.6 Factory `create_app` e inyección de dependencias (commit 7)
+
+**Patrón:** Factory (creacional) e inyección de dependencias.
+**Problemas atendidos:** B2 y parte de B7.
+
+`app.py` define `create_app(database_path=None, auth_strategy=None)`, el único
+lugar que conoce las implementaciones concretas:
+
+1. Crea la instancia de `JsonDatabase` y la estrategia de autenticación.
+2. Crea los repositorios y los servicios, una sola vez al arrancar.
+3. Registra cada recurso con `resource_class_kwargs`, que le entrega su servicio
+   y su estrategia ya construidos.
+
+Los recursos reciben sus dependencias por constructor
+(`__init__(self, service, auth_strategy)`) y ya no importan `config`,
+`JsonDatabase` ni los repositorios. Se eliminó `default_auth_strategy()`.
+
+**Efectos:**
+- B2 (DIP): los endpoints dependen de abstracciones que reciben desde afuera.
+- Las dependencias se construyen una vez, no en cada petición.
+- Se puede probar la app con otra base de datos u otra estrategia sin modificar
+  los recursos.
+- B7: desaparece el código muerto de `app.py` (la carga sin uso de `db.json` y
+  el `import json` a mitad del archivo).
+
+**Verificación:** `python app.py` funciona igual que antes, así que las
+instrucciones del README no cambian. Se repitieron la matriz de autenticación y
+las pruebas de reglas de negocio. Con el cliente de pruebas de Flask se inyectó
+una estrategia alternativa (`FixedTokenStrategy`): `/auth` entregó
+`token-de-prueba`, ese token fue aceptado (200) y `abcd1234` fue rechazado (401),
+todo sin cambiar ningún endpoint.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -255,8 +287,8 @@ Se probó cada regla:
   referencian la categoría por nombre, esto no rompe ninguna relación.
 - `DELETE /favorites` responde 200 aunque el favorito no exista, conservando el
   comportamiento original.
-- Mientras no exista la `create_app` (Factory), cada recurso obtiene su estrategia
-  con `default_auth_strategy()`. En el commit 7 pasa a inyectarse.
+- La estrategia de autenticación se inyecta desde `create_app` (commit 7). En el
+  commit 5 se usó temporalmente `default_auth_strategy()`.
 - El header `Authorization` conserva el formato original (el token sin el prefijo
   `Bearer`), para no romper a los clientes existentes.
 - Se agregaron tres reglas de integridad que el original no tenía: R1 (precio no
@@ -268,6 +300,9 @@ Se probó cada regla:
 - Las validaciones de "verificar y luego insertar" del servicio no son atómicas
   entre sí. Para el alcance del ejercicio (un archivo JSON y un único proceso) se
   consideró aceptable.
+- `JsonDatabase` es un Singleton, así que un mismo proceso admite un solo archivo:
+  llamar a `create_app` con otra ruta lanza `DatabaseError`. Se considera
+  aceptable porque la aplicación usa una sola base de datos.
 
 ## 6. Diagramas y evidencias
 

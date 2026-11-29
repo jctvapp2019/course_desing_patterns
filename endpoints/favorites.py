@@ -1,22 +1,15 @@
-import config
 from flask_restful import Resource, reqparse
 
 from auth.decorators import token_required
-from auth.strategies import default_auth_strategy
-from data.json_database import JsonDatabase
 from endpoints.errors import handle_service_errors
-from repositories.favorite_repository import FavoriteRepository
-from repositories.product_repository import ProductRepository
-from services.favorite_service import FavoriteService
 
 
 class FavoritesResource(Resource):
     method_decorators = [handle_service_errors]
 
-    def __init__(self):
-        database = JsonDatabase(config.DATABASE_PATH)
-        self.service = FavoriteService(FavoriteRepository(database), ProductRepository(database))
-        self.auth_strategy = default_auth_strategy()
+    def __init__(self, service, auth_strategy):
+        self.service = service
+        self.auth_strategy = auth_strategy
 
     @token_required
     def get(self):
