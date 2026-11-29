@@ -1,79 +1,44 @@
-import json
+"""Adaptador temporal sobre JsonDatabase.
+
+Mantiene la interfaz que usan los endpoints mientras se introducen los
+repositorios (commit 4), momento en el que este módulo se elimina.
+"""
+from data.json_database import JsonDatabase
+
 
 class DatabaseConnection:
     def __init__(self, json_file_path):
-        self.json_file_path = json_file_path
-        self.data = None
+        self._db = JsonDatabase(json_file_path)
 
     def connect(self):
-        try:
-            with open(self.json_file_path, 'r') as json_file:
-                self.data = json.load(json_file)
-        except FileNotFoundError:
-            self.data = None
-            print("Error: json file not found.")
+        """Se conserva por compatibilidad: la carga la hace JsonDatabase una sola vez."""
 
     def get_products(self):
-        if self.data:
-            return self.data.get('products', [])
-        else:
-            return []
+        return self._db.get_collection("products")
 
     def add_product(self, new_product):
-        if self.data:
-            products = self.data.get('products', [])
-            products.append(new_product)
-            self.data['products'] = products
-            with open(self.json_file_path, 'w') as json_file:
-                json.dump(self.data, json_file, indent=4)
-        else:
-            print("Error: something went wrong adding the product")
+        self._append("products", new_product)
 
     def get_categories(self):
-        if self.data:
-            return self.data.get('categories', [])
-        else:
-            return []
+        return self._db.get_collection("categories")
 
     def add_category(self, new_category):
-        if self.data:
-            categories = self.data.get('categories', [])
-            categories.append(new_category)
-            self.data['categories'] = categories
-            with open(self.json_file_path, 'w') as json_file:
-                json.dump(self.data, json_file, indent=4)
-        else:
-            print("Error: something went wrond adding category")
+        self._append("categories", new_category)
 
     def remove_category(self, category_name):
-        if self.data:
-            categories = self.data.get('categories', [])
-            categories = [cat for cat in categories if cat["name"] != category_name] 
-            self.data['categories'] = categories
-
-            with open(self.json_file_path, 'w') as json_file:
-                json.dump(self.data, json_file, indent=4)
-        else:
-            print("Error: something went wrond removing category")
+        categories = [c for c in self.get_categories() if c["name"] != category_name]
+        self._db.save_collection("categories", categories)
 
     def get_favorites(self):
-        if self.data:
-            return self.data.get('favorites', [])
-        else:
-            return []
+        return self._db.get_collection("favorites")
 
     def add_favorite(self, new_favorite):
-        if self.data:
-            favorites = self.data.get('favorites', [])
-            favorites.append(new_favorite)
-            self.data['favorites'] = favorites
-            with open(self.json_file_path, 'w') as json_file:
-                json.dump(self.data, json_file, indent=4)
-        else:
-            print("Error: something went wrong adding the favorite product")
+        self._append("favorites", new_favorite)
 
+    def save_favorites(self, favorites):
+        self._db.save_collection("favorites", favorites)
 
-
-
-            
-
+    def _append(self, collection, item):
+        items = self._db.get_collection(collection)
+        items.append(item)
+        self._db.save_collection(collection, items)

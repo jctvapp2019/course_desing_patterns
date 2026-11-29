@@ -88,6 +88,40 @@ el token. Cada valor se puede sobrescribir con una variable de entorno
 `/categories` (200), un login inválido responde 401 y `POST /favorites` persiste
 el favorito.
 
+### 4.2 Singleton `JsonDatabase` (commit 3)
+
+**Patrón:** Singleton (creacional). **Problemas atendidos:** B3, B6, A6, A7.
+
+Se creó `data/json_database.py` con la clase `JsonDatabase`, el único punto de
+acceso al archivo JSON:
+
+- `__new__` garantiza una sola instancia por proceso y rechaza un segundo
+  archivo distinto, para evitar dos fuentes de verdad.
+- Carga el archivo una sola vez y lo mantiene en memoria. Las escrituras se
+  serializan con un `RLock`.
+- `get_collection` devuelve una **copia** (`deepcopy`) y `save_collection`
+  reemplaza la colección y la persiste.
+- La escritura es atómica: se escribe un `.tmp` y luego se reemplaza el
+  archivo con `os.replace`.
+- Los errores de lectura lanzan `DatabaseError` en lugar de hacer `print` y continuar.
+
+`utils/database_connection.py` se redujo a un **adaptador temporal** que delega
+en `JsonDatabase`, para que los endpoints sigan funcionando sin cambios mientras
+se introducen los repositorios.
+
+**Efectos:**
+- B3: la lógica de escritura, antes repetida 4 veces, quedó en un único método.
+- B6: los errores ya no se ocultan.
+- A7 corregido: al devolver copias, la lista del recurso ya no comparte
+  referencia con el estado interno y cada `POST` guarda un solo registro.
+- A6 corregido: el adaptador implementa `save_favorites`, así que `DELETE /favorites`
+  responde 200.
+
+**Verificación:** todos los GET responden 200. `POST /products` pasa de 24 a 25
+registros (antes eran 2 por inserción). `POST`, `GET` y `DELETE /favorites`
+funcionan. `DELETE /categories` elimina la categoría. Dos instancias de
+`JsonDatabase` son el mismo objeto y un archivo inexistente lanza `DatabaseError`.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -99,6 +133,10 @@ el favorito.
   clientes que ya usaban ese header sigan funcionando.
 - La configuración usa variables de entorno con valores por defecto, para no
   exigir pasos adicionales al ejecutar el proyecto.
+- `JsonDatabase` carga los datos una sola vez. Si `db.json` se edita a mano con
+  la aplicación en ejecución, los cambios no se ven hasta reiniciarla.
+- Se usa un adaptador temporal (`DatabaseConnection`) para refactorizar en pasos
+  pequeños, manteniendo la API funcional en cada commit.
 
 ## 6. Diagramas y evidencias
 
