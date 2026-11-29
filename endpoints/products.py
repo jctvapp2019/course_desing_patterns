@@ -2,18 +2,15 @@ import config
 from flask_restful import Resource, reqparse
 import json
 from flask import request
-from utils.database_connection import DatabaseConnection
+from data.json_database import JsonDatabase
+from repositories.product_repository import ProductRepository
 
 def is_valid_token(token):
     return token == config.AUTH_TOKEN
 
 class ProductsResource(Resource):
     def __init__(self):
-       
-        self.db = DatabaseConnection(config.DATABASE_PATH)
-        self.db.connect()
-
-        self.products = self.db.get_products()
+        self.products = ProductRepository(JsonDatabase(config.DATABASE_PATH))
         self.parser = reqparse.RequestParser()
         
     def get(self, product_id=None):
@@ -28,17 +25,16 @@ class ProductsResource(Resource):
            return { 'message': 'Unauthorized invalid token'}, 401
 
         if category_filter:
-            filtered_products = [p for p in self.products if p['category'].lower() == category_filter.lower()]
-            return filtered_products 
+            return self.products.find_by_category(category_filter)
         
         if product_id is not None:
-            product = next((p for p in self.products if p['id'] == product_id), None)
+            product = self.products.find_by_id(product_id)
             if product is not None:
                 return product
             else:
                 return {'message': 'Product not found'}, 404
               
-        return self.products
+        return self.products.find_all()
 
     def post(self):
         token = request.headers.get('Authorization')
@@ -48,15 +44,11 @@ class ProductsResource(Resource):
         parser.add_argument('price', type=float, required=True, help='Price of the product')
 
         args = parser.parse_args()
-        new_product = {
-            'id': len(self.products) + 1,
+        new_product = self.products.add({
             'name': args['name'],
             'category': args['category'],
             'price': args['price']
-        }
-
-        self.products.append(new_product)
-        self.db.add_product(new_product)
+        })
         return {'mensaje': 'Product added', 'product': new_product}, 201
 
 

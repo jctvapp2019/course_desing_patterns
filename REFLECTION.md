@@ -122,6 +122,42 @@ registros (antes eran 2 por inserción). `POST`, `GET` y `DELETE /favorites`
 funcionan. `DELETE /categories` elimina la categoría. Dos instancias de
 `JsonDatabase` son el mismo objeto y un archivo inexistente lanza `DatabaseError`.
 
+### 4.3 Repository y Template Method (commit 4)
+
+**Patrones:** Repository (acceso a datos) y Template Method (comportamiento).
+**Problemas atendidos:** A3, A4, B3, B4 y el error menor de `categories.py:85`.
+
+Se creó el paquete `repositories/`:
+
+| Clase | Responsabilidad |
+|---|---|
+| `BaseRepository` | Template Method: `add` y `remove_where` fijan los pasos leer, modificar y persistir; las subclases personalizan el paso `_prepare_new` |
+| `IdentifiedRepository` | Sobrescribe `_prepare_new` para asignar `id = max(id) + 1` y agrega `find_by_id` |
+| `ProductRepository` | `find_by_category` (sin distinguir mayúsculas) |
+| `CategoryRepository` | `find_by_name` y `remove_by_name` (sin distinguir mayúsculas) |
+| `FavoriteRepository` | `remove(user_id, product_id)` |
+
+Además, `JsonDatabase` incorporó `update_collection`, que ejecuta lectura,
+modificación y escritura dentro del mismo lock. Así, dos peticiones simultáneas
+no pueden calcular el mismo id.
+
+Los recursos ya no guardan listas en memoria ni conocen el archivo: delegan en
+su repositorio. Se eliminó `utils/database_connection.py` (el adaptador temporal).
+
+**Efectos:**
+- A3 corregido: el id se calcula con `max + 1` en lugar de `len + 1`.
+- A4 corregido: la búsqueda de duplicados compara por nombre, así que crear `Men`
+  cuando existe `men` responde 400.
+- Desaparece la lista en memoria desincronizada de `CategoriesResource`.
+- B3 y B4: cada entidad tiene su repositorio y los endpoints ya no manipulan
+  listas ni archivos.
+
+**Verificación:** todos los GET responden 200 (404 para ids inexistentes).
+`POST /products` asigna id 24 (el máximo existente es 23). Una categoría duplicada
+responde 400 y un `DELETE` de una inexistente, 404. El ciclo de favoritos
+(`POST`, `GET`, `DELETE`, `GET`) funciona. Con 20 `POST` concurrentes se
+generaron 20 ids distintos (25 a 44).
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -137,6 +173,13 @@ funcionan. `DELETE /categories` elimina la categoría. Dos instancias de
   la aplicación en ejecución, los cambios no se ven hasta reiniciarla.
 - Se usa un adaptador temporal (`DatabaseConnection`) para refactorizar en pasos
   pequeños, manteniendo la API funcional en cada commit.
+- Los nombres de categoría se comparan sin distinguir mayúsculas, igual que el
+  filtro de productos por categoría que ya existía.
+- Con `max(id) + 1`, si se elimina el registro con el id más alto, el siguiente
+  registro reutiliza ese id. Nunca se duplica un id existente y, como los productos
+  referencian la categoría por nombre, esto no rompe ninguna relación.
+- `DELETE /favorites` responde 200 aunque el favorito no exista, conservando el
+  comportamiento original.
 
 ## 6. Diagramas y evidencias
 

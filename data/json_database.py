@@ -44,6 +44,19 @@ class JsonDatabase:
             self._data[name] = deepcopy(items)
             self._write()
 
+    def update_collection(self, name, update):
+        """Lee, transforma y persiste una colección como una sola operación.
+
+        `update` recibe una copia de la colección, la modifica en sitio y
+        puede devolver un resultado que se retorna al llamador.
+        """
+        with self._lock:
+            items = deepcopy(self._data.get(name, []))
+            result = update(items)
+            self._data[name] = items
+            self._write()
+            return result
+
     def _load(self):
         try:
             with open(self._file_path, "r", encoding="utf-8") as json_file:

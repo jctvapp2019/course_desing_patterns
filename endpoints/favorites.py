@@ -2,7 +2,8 @@ import config
 from flask_restful import Resource, reqparse
 import json
 from flask import request
-from utils.database_connection import DatabaseConnection
+from data.json_database import JsonDatabase
+from repositories.favorite_repository import FavoriteRepository
 
 def is_valid_token(token):
     return token == config.AUTH_TOKEN
@@ -10,10 +11,7 @@ def is_valid_token(token):
 
 class FavoritesResource(Resource):
     def __init__(self):
-        self.db = DatabaseConnection(config.DATABASE_PATH)
-        self.db.connect()
-
-        self.favorites = self.db.get_favorites()
+        self.favorites = FavoriteRepository(JsonDatabase(config.DATABASE_PATH))
 
     def get(self):
         token = request.headers.get('Authorization')
@@ -24,7 +22,7 @@ class FavoritesResource(Resource):
         if not is_valid_token(token):
             return {'message': 'Unauthorized invalid token'}, 401
 
-        return self.db.get_favorites(), 200
+        return self.favorites.find_all(), 200
 
     def post(self):
         token = request.headers.get('Authorization')
@@ -44,8 +42,7 @@ class FavoritesResource(Resource):
             'product_id': args['product_id']
         }
 
-        self.favorites.append(new_favorite)
-        self.db.add_favorite(new_favorite)
+        self.favorites.add(new_favorite)
         return {'message': 'Product added to favorites', 'favorite': new_favorite}, 201
 
     def delete(self):
@@ -65,8 +62,6 @@ class FavoritesResource(Resource):
         product_id = args['product_id']
 
         # Encuentra y elimina el producto de favoritos
-        self.favorites = [favorite for favorite in self.favorites
-                          if not (favorite['user_id'] == user_id and favorite['product_id'] == product_id)]
-        self.db.save_favorites(self.favorites)
+        self.favorites.remove(user_id, product_id)
 
         return {'message': 'Product removed from favorites'}, 200
