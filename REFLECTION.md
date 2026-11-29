@@ -1,0 +1,88 @@
+# Refactorización con patrones de diseño — REFLECTION
+
+> **Autor:** Julio César Torres Valderrama
+> **Programa:** Especialización en Ingeniería de Software
+> **Materia:** Patrones de Diseño
+> **Actividad:** Actividad evaluativa 2 — Universidad Tecnológica de Bolívar
+>
+> Proyecto base: API REST en Flask con malas prácticas intencionales.
+
+## 1. Contexto y análisis inicial
+
+La API expone los recursos `/auth`, `/products`, `/categories` y `/favorites`,
+y usa archivos JSON como base de datos (`db.json`).
+
+**Ejecución del proyecto original**
+
+- Entorno: Python 3.13.5, Flask 3.1.3, Flask-RESTful 0.3.10, Windows con Git Bash.
+- En Windows el entorno virtual se activa con `source venv/Scripts/activate`
+  (el README original indica `venv/bin/activate`, que corresponde a Linux/macOS).
+- Los endpoints GET responden correctamente usando el header `Authorization: abcd1234`.
+
+## 2. Problemas identificados
+
+### 2.1 Errores funcionales (comprobados ejecutando la API)
+
+| # | Ubicación | Problema | Evidencia |
+|---|---|---|---|
+| A1 | `endpoints/auth.py:10` y `is_valid_token` en los 3 endpoints | El login entrega `abcd12345` pero los endpoints validan `abcd1234` | Con el token del login se responde `401 Unauthorized invalid token` |
+| A2 | `endpoints/products.py:42-59` | `POST /products` lee el token pero no lo valida | Crear un producto sin token responde `201` |
+| A3 | `products.py:51`, `categories.py:54` | El id se calcula con `len(lista) + 1`, que se repite cuando hay huecos | `db.json` contiene ids duplicados (21 y 23) |
+| A4 | `categories.py:50` | `nombre in categories` compara un texto contra una lista de diccionarios | Se puede crear dos veces la categoría `men` |
+| A5 | `favorites.py:12` | Usa `favorites.json`, que no existe | `POST /favorites` responde éxito pero `GET` devuelve `[]` |
+| A6 | `favorites.py:69` | Llama a `save_favorites()`, que no existe | `DELETE /favorites` responde `500 AttributeError` |
+
+Errores menores:
+- `categories.py:85` compara un nombre contra un diccionario, así que la lista en memoria no se actualiza.
+- `categories.py:72` llama a `parse_args()` antes de definir los argumentos.
+- `/auth` sin cuerpo JSON responde `415` sin un mensaje claro.
+
+### 2.2 Code smells y problemas de diseño
+
+| # | Smell | Ubicación | Principio afectado |
+|---|---|---|---|
+| B1 | Código duplicado: `is_valid_token` copiada 3 veces y la validación del token repetida 8 veces | Todos los endpoints | DRY |
+| B2 | Acoplamiento fuerte: cada recurso crea su propio `DatabaseConnection('db.json')` con la ruta escrita en el código | `__init__` de cada recurso | DIP |
+| B3 | Clase que hace de todo: `DatabaseConnection` gestiona las tres entidades y repite la lógica de escritura | `utils/database_connection.py` | SRP, DRY |
+| B4 | Baja cohesión: los recursos mezclan HTTP, autenticación, validación, reglas de negocio y persistencia | Todos los endpoints | SRP |
+| B5 | Valores escritos a mano: credenciales, token y rutas de archivos | `auth.py`, endpoints | Configuración externa |
+| B6 | Errores manejados con `print` en lugar de excepciones | `database_connection.py` | Manejo de errores |
+| B7 | Código muerto: carga de `db.json` sin uso en `app.py`, imports sin usar, `parse_args()` sin uso, `print("*****")` de depuración | Varios | Clean Code |
+| B8 | Inconsistencias: claves `mensaje`/`message`, errores de tipeo (`acces`, `wrond`), orden de prioridad entre filtro y `product_id` | Varios | Clean Code |
+| B9 | Falta validación: se puede crear un producto con una categoría inexistente | `products.py` | Integridad de datos |
+
+## 3. Soluciones propuestas
+
+| Tipo | Patrón | Problemas que resuelve |
+|---|---|---|
+| Creacional | Singleton (`JsonDatabase`) | B2, B3, A5 |
+| Creacional | Factory (`create_app`) | B2 |
+| Estructural | Decorator (`@token_required`) | B1, A1, A2 |
+| Estructural | Repository | B3, B4, A3, A4, A6 |
+| Estructural | Facade / capa de servicios | B4, B9 |
+| Comportamiento | Strategy (validación del token) | B5, A1 |
+| Comportamiento | Template Method (`BaseRepository`) | B3 |
+
+## 4. Aplicación de las soluciones
+
+_Se completa en cada commit del refactor._
+
+## 5. Supuestos y decisiones de diseño
+
+- Se conservan las rutas y el formato de las respuestas originales, para no romper
+  a los clientes existentes.
+- `db_bck.json` se conserva como respaldo de los datos originales.
+- Los ids duplicados que ya trae `db.json` no se corrigen, porque son datos de
+  entrada del proyecto. El refactor evita que se generen nuevos duplicados.
+
+## 6. Diagramas y evidencias
+
+_Se completa al finalizar el refactor (diagramas Mermaid antes y después, capturas de las pruebas)._
+
+## 7. Revisión con un par
+
+_Pendiente._
+
+## 8. Reflexión personal
+
+_Pendiente._
