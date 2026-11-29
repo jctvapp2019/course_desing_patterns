@@ -27,10 +27,11 @@ y usa archivos JSON como base de datos (`db.json`).
 |---|---|---|---|
 | A1 | `endpoints/auth.py:10` y `is_valid_token` en los 3 endpoints | El login entrega `abcd12345` pero los endpoints validan `abcd1234` | Con el token del login se responde `401 Unauthorized invalid token` |
 | A2 | `endpoints/products.py:42-59` | `POST /products` lee el token pero no lo valida | Crear un producto sin token responde `201` |
-| A3 | `products.py:51`, `categories.py:54` | El id se calcula con `len(lista) + 1`, que se repite cuando hay huecos | `db.json` contiene ids duplicados (21 y 23) |
+| A3 | `products.py:51`, `categories.py:54` | El id se calcula con `len(lista) + 1`, que se repite cuando hay huecos (por ejemplo, tras eliminar una categoría) | Con ids 1, 2 y 4, el siguiente id calculado es 4 y queda repetido |
 | A4 | `categories.py:50` | `nombre in categories` compara un texto contra una lista de diccionarios | Se puede crear dos veces la categoría `men` |
 | A5 | `favorites.py:12` | Usa `favorites.json`, que no existe | `POST /favorites` responde éxito pero `GET` devuelve `[]` |
 | A6 | `favorites.py:69` | Llama a `save_favorites()`, que no existe | `DELETE /favorites` responde `500 AttributeError` |
+| A7 | `products.py:57-58`, `categories.py:58-61`, `favorites.py:46-47` | Doble inserción: el recurso agrega el registro a la lista que devuelve la conexión, que es la misma referencia que `self.data[...]`, y luego `add_*` lo agrega de nuevo antes de guardar | Cada `POST` guarda el registro dos veces. Los ids duplicados 21 y 23 de `db.json` son registros idénticos causados por este error |
 
 Errores menores:
 - `categories.py:85` compara un nombre contra un diccionario, así que la lista en memoria no se actualiza.
