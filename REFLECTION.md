@@ -586,10 +586,60 @@ Pruebas realizadas con Insomnia sobre la versión refactorizada.
 
 ![Historial de commits](docs/capturas/06-historial-commits.png)
 
-## 7. Revisión con un par
+## 7. Reflexión personal
 
-_Pendiente._
+### Lo más fácil
 
-## 8. Reflexión personal
+Identificar los code smells más evidentes. La validación del token copiada en
+cada método, las credenciales y rutas escritas directamente en el código y la
+clase `DatabaseConnection` que hacía de todo saltaban a la vista con solo leer
+los archivos. También fue sencillo aplicar el patrón **Decorator**: Python lo
+soporta de forma nativa, y con `@token_required` desaparecieron 8 bloques
+repetidos y se corrigió de paso un endpoint que nunca validaba el token (A2).
 
-_Pendiente._
+### Lo más desafiante
+
+- **Los errores ocultos detrás de otros errores.** Al corregir que los favoritos
+  no se guardaban (A5), apareció que cada registro se guardaba dos veces (A7).
+  Ese error ya existía en productos y categorías, y explicaba los ids duplicados
+  de `db.json` que yo había atribuido a otra causa (A3). Tuve que corregir mi
+  propio diagnóstico. Aprendí que un hallazgo no está confirmado hasta
+  reproducirlo, y que corregir un error puede dejar a la vista otro.
+- **Refactorizar sin romper nada.** Mantener la API funcionando en cada commit
+  me obligó a avanzar en pasos pequeños, por ejemplo con un adaptador temporal
+  que convivió con el Singleton hasta que los repositorios lo reemplazaron.
+  Requirió más planeación que reescribir todo de una vez, pero cada cambio quedó
+  verificado y trazable en el historial.
+- **Problemas que no se ven a simple vista.** La concurrencia (dos peticiones
+  simultáneas podían calcular el mismo id) y el error 500 en las rutas con id
+  (A8) solo aparecieron al probar casos fuera del flujo normal o al documentar
+  la API. Documentar resultó ser también una forma de revisar el código.
+
+### Los patrones más útiles
+
+- **Strategy + Decorator:** fue la combinación con mayor impacto. Centralizaron
+  la autenticación, corrigieron dos errores (A1, A2) y permiten cambiar el
+  mecanismo, por ejemplo a JWT, sin tocar los endpoints. Lo comprobé inyectando
+  una estrategia distinta con el cliente de pruebas de Flask.
+- **Repository + Template Method:** separaron la persistencia del resto y
+  dejaron en un solo lugar el flujo de leer, modificar y guardar, donde además
+  se resolvió la asignación de ids.
+- **Facade (capa de servicios) y Factory:** con la capa de servicios cada clase
+  quedó con una sola responsabilidad. La `create_app` hizo explícitas las
+  dependencias y facilitó las pruebas.
+- **Singleton:** fue el menos convincente. Garantiza un único punto de acceso al
+  archivo, pero introduce estado global y choca con la inyección de dependencias
+  (no permite dos bases de datos en el mismo proceso). Como `create_app` ya crea
+  una sola instancia y la inyecta, en un proyecto real probablemente prescindiría
+  de él.
+
+### Lo que aplicaré en futuros proyectos
+
+- Ejecutar y probar el software **antes** de cambiarlo, para tener una línea base
+  con la cual comparar.
+- Escribir **pruebas automatizadas** desde el inicio. En este proyecto verifiqué
+  cada commit de forma manual con `curl`. Funcionó, pero con pruebas en `pytest`
+  la verificación habría sido más rápida y repetible.
+- Hacer commits pequeños y documentar a medida que avanzo, no al final.
+- Usar los patrones como un medio y no como un fin: elegirlos a partir de un
+  problema concreto y evaluar su costo, como en el caso del Singleton.
