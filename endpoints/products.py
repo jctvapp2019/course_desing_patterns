@@ -26,4 +26,4 @@ class ProductsResource(Resource):
         parser.add_argument('price', type=float, required=True, help='Price of the product')
         args = parser.parse_args()
         new_product = self.service.create_product(args['name'], args['category'], args['price'])
-        return {'mensaje': 'Product added', 'product': new_product}, 201
+        return {'message': 'Product added', 'product': new_product}, 201

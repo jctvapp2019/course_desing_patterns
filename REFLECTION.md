@@ -265,10 +265,34 @@ una estrategia alternativa (`FixedTokenStrategy`): `/auth` entregó
 `token-de-prueba`, ese token fue aceptado (200) y `abcd1234` fue rechazado (401),
 todo sin cambiar ningún endpoint.
 
+### 4.7 Limpieza final (commit 8)
+
+**Problemas atendidos:** lo que quedaba de B7 y B8.
+
+Se revisó el código con `pyflakes` (imports y variables sin uso) y `pycodestyle`
+(estilo PEP 8). La mayor parte de B7 y B8 ya se había resuelto en los commits
+anteriores. En este se corrigió lo restante:
+
+- `POST /products` respondía con la clave `mensaje`; ahora usa `message`, como el
+  resto de la API.
+- `endpoints/auth.py` quedó ajustado a PEP 8 (E302 y W391).
+- Se agregó `requirements.txt` con las versiones verificadas (`Flask==3.1.3`,
+  `Flask-RESTful==0.3.10`).
+- Se agregó `*.tmp` al `.gitignore`, para el archivo temporal de la escritura
+  atómica de `JsonDatabase`.
+- Se eliminó la carpeta `utils/`, que solo conservaba caché de Python del módulo
+  eliminado en el commit 4.
+
+**Verificación:** `pyflakes` y `pycodestyle` terminan sin hallazgos. En un entorno
+virtual nuevo, instalado solo con `pip install -r requirements.txt`, la API
+arranca y pasa la matriz de autenticación y las pruebas de reglas de negocio.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
   a los clientes existentes.
+  La única excepción intencional es la clave `mensaje` de `POST /products`, que
+  pasó a `message` para unificar el formato (commit 8).
 - `db_bck.json` se conserva como respaldo de los datos originales.
 - Los ids duplicados que ya trae `db.json` no se corrigen, porque son datos de
   entrada del proyecto. El refactor evita que se generen nuevos duplicados.

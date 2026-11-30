@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Archivo temporal de la escritura atómica de JsonDatabase
+*.tmp
