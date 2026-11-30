@@ -539,7 +539,7 @@ sequenceDiagram
 | A5 | Favoritos no se guardan | `e8a2047` | `GET` devuelve `[]` | Se guardan |
 | A6 | `DELETE /favorites` | `0e48a8a` | 500 `AttributeError` | 200 |
 | A7 | Doble inserción | `0e48a8a` | 2 registros por `POST` | 1 registro |
-| A8 | Método no soportado en una ruta con id | commit 10 | 500 `TypeError` | 405 |
+| A8 | Método no soportado en una ruta con id | `e137266` | 500 `TypeError` | 405 |
 | B1 | Validación de token duplicada | `1b119c9` | 3 funciones y 8 bloques | 1 decorador y 1 estrategia |
 | B2 | Acoplamiento a la base de datos | `544ed9f` | Cada recurso crea sus dependencias | Inyectadas por `create_app` |
 | B3 | Clase que hace de todo | `0e48a8a`, `b9c4c49` | Escritura repetida 4 veces | `JsonDatabase` + repositorios |
@@ -552,7 +552,7 @@ sequenceDiagram
 
 ### 6.6 Capturas de pantalla
 
-Pruebas realizadas con Postman sobre la versión refactorizada.
+Pruebas realizadas con Insomnia sobre la versión refactorizada.
 
 **Login: `POST /auth` devuelve el token**
 
@@ -570,9 +570,17 @@ Pruebas realizadas con Postman sobre la versión refactorizada.
 
 ![Categoría duplicada](docs/capturas/04-categoria-duplicada.png)
 
-**`POST /favorites` y luego `GET /favorites`, con un solo registro**
+**`POST /favorites` agrega el favorito (201)**
 
-![Favoritos](docs/capturas/05-favoritos.png)
+![Crear favorito](docs/capturas/05-favoritos-crear.png)
+
+**`POST /favorites` repetido responde 400 por la regla R3 (sin favoritos duplicados)**
+
+![Validación de favorito duplicado](docs/capturas/05-favoritos-validacion.png)
+
+**`GET /favorites` devuelve un solo registro: ya no hay doble inserción (A7)**
+
+![Consultar favoritos](docs/capturas/05-favoritos-consultar.png)
 
 **Historial de commits en GitHub**
 
