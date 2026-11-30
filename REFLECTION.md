@@ -32,6 +32,7 @@ y usa archivos JSON como base de datos (`db.json`).
 | A5 | `favorites.py:12` | Usa `favorites.json`, que no existe | `POST /favorites` responde éxito pero `GET` devuelve `[]` |
 | A6 | `favorites.py:69` | Llama a `save_favorites()`, que no existe | `DELETE /favorites` responde `500 AttributeError` |
 | A7 | `products.py:57-58`, `categories.py:58-61`, `favorites.py:46-47` | Doble inserción: el recurso agrega el registro a la lista que devuelve la conexión, que es la misma referencia que `self.data[...]`, y luego `add_*` lo agrega de nuevo antes de guardar | Cada `POST` guarda el registro dos veces. Los ids duplicados 21 y 23 de `db.json` son registros idénticos causados por este error |
+| A8 | `app.py` (registro de rutas) | `/products` y `/products/<id>` comparten la misma clase, así que `POST` y `DELETE` reciben un id que sus métodos no aceptan | `POST /products/1`, `POST /categories/1` y `DELETE /categories/1` responden `500 TypeError` |
 
 Errores menores:
 - `categories.py:85` compara un nombre contra un diccionario, así que la lista en memoria no se actualiza.
@@ -287,6 +288,30 @@ anteriores. En este se corrigió lo restante:
 virtual nuevo, instalado solo con `pip install -r requirements.txt`, la API
 arranca y pasa la matriz de autenticación y las pruebas de reglas de negocio.
 
+### 4.8 Recursos de colección y de elemento (commit 10)
+
+**Problema atendido:** A8, encontrado al documentar las rutas en el README.
+
+Flask-RESTful asocia todos los métodos de una clase a todas las URLs con que se
+registra. Siguiendo la convención del framework, cada entidad con id quedó con dos
+recursos:
+
+| Recurso | Ruta | Métodos |
+|---|---|---|
+| `ProductsResource` | `/products` | GET (lista y filtro), POST |
+| `ProductResource` | `/products/<id>` | GET |
+| `CategoriesResource` | `/categories` | GET, POST, DELETE |
+| `CategoryResource` | `/categories/<id>` | GET |
+
+Además se creó `endpoints/base.py` con `ServiceResource`, que concentra el
+constructor con inyección (`service`, `auth_strategy`) y `method_decorators`.
+Así se elimina ese bloque, que estaba repetido en los tres recursos.
+
+**Verificación:** `POST /products/1`, `DELETE /products/1`, `POST /categories/1` y
+`DELETE /categories/1` responden 405 (antes, 500). `GET /products/2` y
+`GET /categories/2` responden 200, o 404 si el id no existe, y 401 sin token. Se
+repitieron la matriz de autenticación y las pruebas de reglas de negocio.
+
 ## 5. Supuestos y decisiones de diseño
 
 - Se conservan las rutas y el formato de las respuestas originales, para no romper
@@ -360,8 +385,8 @@ flowchart TB
     CFG["config.py"]
     subgraph EP["endpoints/ (HTTP)"]
         AUTH["AuthenticationResource"]
-        P["ProductsResource"]
-        C["CategoriesResource"]
+        P["ProductsResource<br/>ProductResource"]
+        C["CategoriesResource<br/>CategoryResource"]
         F["FavoritesResource"]
     end
     subgraph AU["auth/"]
@@ -514,6 +539,7 @@ sequenceDiagram
 | A5 | Favoritos no se guardan | `e8a2047` | `GET` devuelve `[]` | Se guardan |
 | A6 | `DELETE /favorites` | `0e48a8a` | 500 `AttributeError` | 200 |
 | A7 | Doble inserción | `0e48a8a` | 2 registros por `POST` | 1 registro |
+| A8 | Método no soportado en una ruta con id | commit 10 | 500 `TypeError` | 405 |
 | B1 | Validación de token duplicada | `1b119c9` | 3 funciones y 8 bloques | 1 decorador y 1 estrategia |
 | B2 | Acoplamiento a la base de datos | `544ed9f` | Cada recurso crea sus dependencias | Inyectadas por `create_app` |
 | B3 | Clase que hace de todo | `0e48a8a`, `b9c4c49` | Escritura repetida 4 veces | `JsonDatabase` + repositorios |

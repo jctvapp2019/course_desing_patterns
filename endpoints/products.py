@@ -1,21 +1,15 @@
 from flask import request
-from flask_restful import Resource, reqparse
+from flask_restful import reqparse
 
 from auth.decorators import token_required
-from endpoints.errors import handle_service_errors
+from endpoints.base import ServiceResource
 
 
-class ProductsResource(Resource):
-    method_decorators = [handle_service_errors]
-
-    def __init__(self, service, auth_strategy):
-        self.service = service
-        self.auth_strategy = auth_strategy
+class ProductsResource(ServiceResource):
+    """Colección: /products"""
 
     @token_required
-    def get(self, product_id=None):
-        if product_id is not None:
-            return self.service.get_product(product_id)
+    def get(self):
         return self.service.list_products(request.args.get('category'))
 
     @token_required
@@ -27,3 +21,11 @@ class ProductsResource(Resource):
         args = parser.parse_args()
         new_product = self.service.create_product(args['name'], args['category'], args['price'])
         return {'message': 'Product added', 'product': new_product}, 201
+
+
+class ProductResource(ServiceResource):
+    """Elemento: /products/<id>"""
+
+    @token_required
+    def get(self, product_id):
+        return self.service.get_product(product_id)

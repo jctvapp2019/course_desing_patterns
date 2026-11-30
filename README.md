@@ -93,6 +93,7 @@ token tal cual lo entrega `/auth` (sin el prefijo `Bearer`).
 | `400` | Datos inválidos o regla de negocio incumplida. El cuerpo trae `{"message": ...}` |
 | `401` | Token ausente o inválido, o credenciales incorrectas en `/auth` |
 | `404` | El recurso no existe |
+| `405` | Método no soportado en la ruta (por ejemplo, `POST /products/1`) |
 
 ## Arquitectura
 
@@ -102,7 +103,8 @@ config.py               configuración centralizada con variables de entorno
 auth/
   strategies.py         AuthStrategy / StaticTokenAuthStrategy                    (Strategy)
   decorators.py         @token_required                                           (Decorator)
-endpoints/              recursos HTTP de Flask-RESTful
+endpoints/              recursos HTTP de Flask-RESTful (colección y elemento por entidad)
+  base.py               ServiceResource: constructor con inyección y manejo de errores
   errors.py             traduce las excepciones de dominio a códigos HTTP         (Decorator)
 services/               reglas de negocio de cada entidad                         (Facade)
 repositories/           BaseRepository y un repositorio por entidad               (Repository + Template Method)

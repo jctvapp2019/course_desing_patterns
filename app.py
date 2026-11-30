@@ -5,9 +5,9 @@ import config
 from auth.strategies import StaticTokenAuthStrategy
 from data.json_database import JsonDatabase
 from endpoints.auth import AuthenticationResource
-from endpoints.categories import CategoriesResource
+from endpoints.categories import CategoriesResource, CategoryResource
 from endpoints.favorites import FavoritesResource
-from endpoints.products import ProductsResource
+from endpoints.products import ProductResource, ProductsResource
 from repositories.category_repository import CategoryRepository
 from repositories.favorite_repository import FavoriteRepository
 from repositories.product_repository import ProductRepository
@@ -42,10 +42,17 @@ def create_app(database_path=None, auth_strategy=None):
 
     api.add_resource(AuthenticationResource, '/auth',
                      resource_class_kwargs=dependencies())
-    api.add_resource(ProductsResource, '/products', '/products/<int:product_id>',
-                     resource_class_kwargs=dependencies(ProductService(products, categories)))
-    api.add_resource(CategoriesResource, '/categories', '/categories/<int:category_id>',
-                     resource_class_kwargs=dependencies(CategoryService(categories)))
+    product_deps = dependencies(ProductService(products, categories))
+    category_deps = dependencies(CategoryService(categories))
+
+    # Colección y elemento en recursos separados: un método no soportado en una
+    # ruta responde 405 en lugar de fallar con 500 (A8).
+    api.add_resource(ProductsResource, '/products', resource_class_kwargs=product_deps)
+    api.add_resource(ProductResource, '/products/<int:product_id>',
+                     resource_class_kwargs=product_deps)
+    api.add_resource(CategoriesResource, '/categories', resource_class_kwargs=category_deps)
+    api.add_resource(CategoryResource, '/categories/<int:category_id>',
+                     resource_class_kwargs=category_deps)
     api.add_resource(FavoritesResource, '/favorites',
                      resource_class_kwargs=dependencies(FavoriteService(favorites, products)))
 

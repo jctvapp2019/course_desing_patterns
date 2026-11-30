@@ -1,15 +1,11 @@
-from flask_restful import Resource, reqparse
+from flask_restful import reqparse
 
 from auth.decorators import token_required
-from endpoints.errors import handle_service_errors
+from endpoints.base import ServiceResource
 
 
-class FavoritesResource(Resource):
-    method_decorators = [handle_service_errors]
-
-    def __init__(self, service, auth_strategy):
-        self.service = service
-        self.auth_strategy = auth_strategy
+class FavoritesResource(ServiceResource):
+    """Colección: /favorites"""
 
     @token_required
     def get(self):
