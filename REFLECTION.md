@@ -330,7 +330,227 @@ arranca y pasa la matriz de autenticación y las pruebas de reglas de negocio.
 
 ## 6. Diagramas y evidencias
 
-_Se completa al finalizar el refactor (diagramas Mermaid antes y después, capturas de las pruebas)._
+### 6.1 Antes del refactor
+
+```mermaid
+flowchart LR
+    APP["app.py"] --> AUTH["AuthenticationResource"]
+    APP --> P["ProductsResource"]
+    APP --> C["CategoriesResource"]
+    APP --> F["FavoritesResource"]
+    AUTH -. "emite abcd12345" .-> X1{{"Token distinto (A1)"}}
+    P -. "is_valid_token copia 1" .-> X2{{"abcd1234 escrito en 3 archivos (B1)"}}
+    C -. "is_valid_token copia 2" .-> X2
+    F -. "is_valid_token copia 3" .-> X2
+    P -- "new DatabaseConnection(db.json)" --> DB["DatabaseConnection<br/>clase que hace de todo (B3)"]
+    C -- "new DatabaseConnection(db.json)" --> DB
+    F -- "new DatabaseConnection(favorites.json)" --> DB
+    DB --> J[("db.json")]
+    DB -.-> NF[("favorites.json<br/>no existe (A5)")]
+```
+
+Cada recurso crea su propia conexión (B2), valida el token por su cuenta (B1) y
+mezcla HTTP, reglas de negocio y persistencia (B4).
+
+### 6.2 Después del refactor: capas y patrones
+
+```mermaid
+flowchart TB
+    FAC["app.py: create_app()<br/>Factory"]
+    CFG["config.py"]
+    subgraph EP["endpoints/ (HTTP)"]
+        AUTH["AuthenticationResource"]
+        P["ProductsResource"]
+        C["CategoriesResource"]
+        F["FavoritesResource"]
+    end
+    subgraph AU["auth/"]
+        DEC["@token_required<br/>Decorator"]
+        STR["AuthStrategy<br/>Strategy"]
+    end
+    subgraph SV["services/ (Facade)"]
+        PS["ProductService"]
+        CS["CategoryService"]
+        FS["FavoriteService"]
+    end
+    subgraph RP["repositories/ (Repository + Template Method)"]
+        PR["ProductRepository"]
+        CR["CategoryRepository"]
+        FR["FavoriteRepository"]
+    end
+    DB["JsonDatabase<br/>Singleton"]
+    J[("db.json")]
+
+    CFG --> FAC
+    FAC -. "inyecta servicio y estrategia" .-> EP
+    P --> DEC
+    C --> DEC
+    F --> DEC
+    DEC --> STR
+    AUTH --> STR
+    P --> PS
+    C --> CS
+    F --> FS
+    PS --> PR
+    PS --> CR
+    CS --> CR
+    FS --> FR
+    FS --> PR
+    PR --> DB
+    CR --> DB
+    FR --> DB
+    DB --> J
+```
+
+### 6.3 Diagrama de clases de los patrones
+
+```mermaid
+classDiagram
+    class AuthStrategy {
+        <<abstract>>
+        +issue_token(username, password)
+        +is_valid(token)
+    }
+    class StaticTokenAuthStrategy {
+        -_username
+        -_password
+        -_token
+        +issue_token(username, password)
+        +is_valid(token)
+    }
+    AuthStrategy <|-- StaticTokenAuthStrategy
+
+    class JsonDatabase {
+        <<Singleton>>
+        -_instance$
+        -_data
+        -_lock
+        +get_collection(name)
+        +save_collection(name, items)
+        +update_collection(name, update)
+    }
+
+    class BaseRepository {
+        <<Template Method>>
+        +collection_name
+        +find_all()
+        +add(item)
+        +remove_where(predicate)
+        #_prepare_new(item, existing_items)
+    }
+    class IdentifiedRepository {
+        +find_by_id(entity_id)
+        #_prepare_new(item, existing_items)
+    }
+    class ProductRepository {
+        +find_by_category(category)
+    }
+    class CategoryRepository {
+        +find_by_name(name)
+        +remove_by_name(name)
+    }
+    class FavoriteRepository {
+        +find(user_id, product_id)
+        +remove(user_id, product_id)
+    }
+    BaseRepository <|-- IdentifiedRepository
+    IdentifiedRepository <|-- ProductRepository
+    IdentifiedRepository <|-- CategoryRepository
+    BaseRepository <|-- FavoriteRepository
+    BaseRepository --> JsonDatabase : usa
+```
+
+- **Strategy:** los recursos solo conocen `AuthStrategy`. Una estrategia JWT sería
+  otra subclase que se inyecta en `create_app`.
+- **Template Method:** `add` fija los pasos (leer, preparar, agregar, persistir) y
+  `IdentifiedRepository` redefine solo `_prepare_new` para asignar el id.
+- **Singleton:** `_instance` es un atributo de clase; `__new__` siempre devuelve
+  la misma instancia.
+
+### 6.4 Diagrama de secuencia de `POST /products`
+
+```mermaid
+sequenceDiagram
+    actor Cliente
+    participant H as handle_service_errors
+    participant T as token_required
+    participant S as AuthStrategy
+    participant R as ProductsResource
+    participant PS as ProductService
+    participant PR as ProductRepository
+    participant DB as JsonDatabase
+
+    Cliente->>H: POST /products (Authorization)
+    H->>T: ejecuta el método decorado
+    T->>S: is_valid(token)
+    alt token ausente o inválido
+        S-->>T: False
+        T-->>Cliente: 401
+    end
+    T->>R: post()
+    R->>PS: create_product(name, category, price)
+    PS->>PS: valida nombre, precio (R1) y categoría (B9)
+    alt regla incumplida
+        PS-->>H: ValidationError
+        H-->>Cliente: 400 {message}
+    end
+    PS->>PR: add(producto)
+    PR->>DB: update_collection("products", append)
+    Note over DB: lock, _prepare_new (id = max + 1)<br/>y escritura atómica (.tmp y os.replace)
+    DB-->>PR: producto con id
+    PR-->>PS: producto
+    PS-->>R: producto
+    R-->>Cliente: 201 {message, product}
+```
+
+### 6.5 Resultados antes y después
+
+| # | Hallazgo | Commit | Antes | Después |
+|---|---|---|---|---|
+| A1 | Token del login rechazado | `e8a2047`, `1b119c9` | 401 con el token de `/auth` | 200 |
+| A2 | `POST /products` sin token | `1b119c9` | 201 | 401 |
+| A3 | Id con `len + 1` | `b9c4c49` | Ids repetidos si hay huecos | `max + 1` |
+| A4 | Categoría duplicada | `b9c4c49` | 201, se duplica | 400 |
+| A5 | Favoritos no se guardan | `e8a2047` | `GET` devuelve `[]` | Se guardan |
+| A6 | `DELETE /favorites` | `0e48a8a` | 500 `AttributeError` | 200 |
+| A7 | Doble inserción | `0e48a8a` | 2 registros por `POST` | 1 registro |
+| B1 | Validación de token duplicada | `1b119c9` | 3 funciones y 8 bloques | 1 decorador y 1 estrategia |
+| B2 | Acoplamiento a la base de datos | `544ed9f` | Cada recurso crea sus dependencias | Inyectadas por `create_app` |
+| B3 | Clase que hace de todo | `0e48a8a`, `b9c4c49` | Escritura repetida 4 veces | `JsonDatabase` + repositorios |
+| B4 | Baja cohesión | `c92fd18` | HTTP, negocio y datos mezclados | Capas separadas |
+| B5 | Valores escritos a mano | `e8a2047` | En el código | `config.py` + variables de entorno |
+| B6 | Errores con `print` | `0e48a8a` | Fallos silenciosos | `DatabaseError` |
+| B7 | Código muerto | `c92fd18`, `544ed9f`, `e244197` | Imports y código sin uso | `pyflakes` sin hallazgos |
+| B8 | Inconsistencias | `1b119c9`, `c92fd18`, `e244197` | `mensaje`/`message`, `acces` | Formato unificado |
+| B9 | Categoría inexistente | `c92fd18` | 201 | 400 |
+
+### 6.6 Capturas de pantalla
+
+Pruebas realizadas con Postman sobre la versión refactorizada.
+
+**Login: `POST /auth` devuelve el token**
+
+![Login](docs/capturas/01-login.png)
+
+**`POST /products` sin token responde 401 (antes respondía 201)**
+
+![Sin token](docs/capturas/02-sin-token.png)
+
+**`POST /products` con una categoría inexistente responde 400**
+
+![Categoría inexistente](docs/capturas/03-categoria-inexistente.png)
+
+**`POST /categories` con `Men` cuando ya existe `men` responde 400**
+
+![Categoría duplicada](docs/capturas/04-categoria-duplicada.png)
+
+**`POST /favorites` y luego `GET /favorites`, con un solo registro**
+
+![Favoritos](docs/capturas/05-favoritos.png)
+
+**Historial de commits en GitHub**
+
+![Historial de commits](docs/capturas/06-historial-commits.png)
 
 ## 7. Revisión con un par
 
